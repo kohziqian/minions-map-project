@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:flutter_application_1/features/exams/views/student_exams_page.dart';
-import 'package:flutter_application_1/features/attendance/views/student_qr_scanner_page.dart';
+import 'package:flutter_application_1/features/attendance/models/scan_mode.dart';
+import 'package:flutter_application_1/features/attendance/views/attendance_history_page.dart';
+import 'package:flutter_application_1/features/attendance/views/manual_entry_page.dart';
 import 'package:flutter_application_1/features/profile/views/widgets/profile_icon_button.dart';
 
 class StudentHomePage extends StatelessWidget {
@@ -33,15 +35,16 @@ class StudentHomePage extends StatelessWidget {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.qr_code_scanner),
-                title: const Text('Scan Exam QR'),
+                title: const Text('Check In'),
                 subtitle: const Text(
-                  'Scan the QR code before entering the exam hall',
+                  'Select your exam session to check in (simulating scanning)',
                 ),
                 onTap: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => const StudentQRScannerPage(),
+                      builder: (context) =>
+                          const ManualEntryPage(mode: ScanMode.attendance),
                     ),
                   );
                 },
@@ -69,7 +72,14 @@ class StudentHomePage extends StatelessWidget {
                 leading: const Icon(Icons.access_time),
                 title: const Text('Attendance History'),
                 subtitle: const Text('View your exam entry and exit time'),
-                onTap: () {},
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const AttendanceHistoryPage(),
+                    ),
+                  );
+                },
               ),
             ),
           ],

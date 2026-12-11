@@ -16,6 +16,12 @@ class ExamSession {
   final String endTime;
   final int? registeredStudents; // optional field in Firestore
 
+  // uids of invigilators assigned to this session.
+  final List<String> invigilatorIds;
+
+  // Paper-collection seat rows per invigilator uid, e.g. {uid: ['A','B']}.
+  final Map<String, List<String>> invigilatorRows;
+
   const ExamSession({
     required this.sessionId,
     required this.courseCode,
@@ -25,7 +31,11 @@ class ExamSession {
     required this.startTime,
     required this.endTime,
     this.registeredStudents,
+    this.invigilatorIds = const [],
+    this.invigilatorRows = const {},
   });
+
+  List<String> rowsFor(String uid) => invigilatorRows[uid] ?? const [];
 
   String get title {
     if (courseCode.isNotEmpty && courseName.isNotEmpty) {
@@ -39,8 +49,8 @@ class ExamSession {
     return d == null ? null : DateTime(d.year, d.month, d.day);
   }
 
-  /// Minutes after midnight of [startTime] / [endTime]; null if unparseable.
-  /// Accepts "09:00", "9:00 AM", "9am".
+  // Minutes after midnight of [startTime] / [endTime]; null if unparseable.
+  // Accepts "09:00", "9:00 AM", "9am".
   static int? _parseMinutes(String t) {
     final m = RegExp(r'^\s*(\d{1,2})(?::(\d{2}))?\s*([AaPp][Mm])?')
         .firstMatch(t);
@@ -55,7 +65,7 @@ class ExamSession {
 
   int get startMinutes => _parseMinutes(startTime) ?? 0;
 
-  /// Moment the session ends (falls back to end of day if no end time).
+  // Moment the session ends (falls back to end of day if no end time).
   DateTime? get endsAt {
     final d = day;
     if (d == null) return null;

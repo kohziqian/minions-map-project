@@ -41,3 +41,15 @@ String formatTimestamp(DateTime? value) {
       '${value.minute.toString().padLeft(2, '0')}:'
       '${value.second.toString().padLeft(2, '0')}';
 }
+
+// "09:03"
+String formatClock(DateTime d) =>
+    '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+// Chat stamp: "09:03" today, "5/1 09:03" otherwise, "sending…" while pending.
+String formatChatTime(DateTime? d) {
+  if (d == null) return 'sending…';
+  final n = DateTime.now();
+  final today = d.year == n.year && d.month == n.month && d.day == n.day;
+  return today ? formatClock(d) : '${d.day}/${d.month} ${formatClock(d)}';
+}

@@ -9,6 +9,9 @@ abstract class UserService {
 
   Future<void> createProfile(AppUser user);
 
+  /// Live map of student matric number -> phone number ("" if not set).
+  Stream<Map<String, String>> watchStudentPhones();
+
   /// Updates only the fields that are passed.
   Future<void> updateContact({
     required String uid,

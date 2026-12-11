@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:flutter_application_1/core/models/app_user.dart';
 
-// All reads/writes of the `users/{uid}` collection.
+/// All reads/writes of the `users/{uid}` collection.
 class FirebaseUserService implements UserService {
   final CollectionReference<Map<String, dynamic>> _users = FirebaseFirestore
       .instance
@@ -15,11 +15,27 @@ class FirebaseUserService implements UserService {
     return data == null ? null : AppUser.fromMap(doc.id, data);
   }
 
-  // Live profile. Emits null while the document does not exist
-  // (e.g. right after registration, before it is written).
+  /// Live profile. Emits null while the document does not exist
+  /// (e.g. right after registration, before it is written).
   @override
   Stream<AppUser?> watchUser(String uid) =>
       _users.doc(uid).snapshots().map(_toUser);
+
+  @override
+  Stream<Map<String, String>> watchStudentPhones() => _users
+      .where('role', isEqualTo: AppUser.roleStudent)
+      .snapshots()
+      .map((snap) {
+        final out = <String, String>{};
+        for (final d in snap.docs) {
+          final m = d.data();
+          final matric = (m['matricNo'] ?? '').toString().trim().toUpperCase();
+          if (matric.isNotEmpty) {
+            out[matric] = (m['phoneNumber'] ?? '').toString().trim();
+          }
+        }
+        return out;
+      });
 
   @override
   Future<AppUser?> getUser(String uid) => guardFirebase(() async {
@@ -40,7 +56,7 @@ class FirebaseUserService implements UserService {
     prefix: 'Could not save profile',
   );
 
-  // Updates only the fields that are passed.
+  /// Updates only the fields that are passed.
   @override
   Future<void> updateContact({
     required String uid,

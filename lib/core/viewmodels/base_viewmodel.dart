@@ -10,6 +10,9 @@ class BaseViewModel extends ChangeNotifier {
 
   bool get loading => _loading;
 
+  // Lets async work started in a ViewModel stop after the page is closed.
+  bool get isDisposed => _disposed;
+
   // Message of the last failed "run", or null.
   String? get error => _error;
 

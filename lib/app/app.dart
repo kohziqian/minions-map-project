@@ -7,6 +7,10 @@ import 'package:flutter_application_1/features/attendance/services/attendance_se
 import 'package:flutter_application_1/features/attendance/services/firebase/firebase_attendance_service.dart';
 import 'package:flutter_application_1/features/attendance/viewmodels/scanner_viewmodel.dart';
 import 'package:flutter_application_1/features/auth/services/auth_service.dart';
+import 'package:flutter_application_1/features/chat/services/chat_service.dart';
+import 'package:flutter_application_1/features/chat/services/firebase/firebase_chat_service.dart';
+import 'package:flutter_application_1/features/namelist/services/firebase/firebase_namelist_service.dart';
+import 'package:flutter_application_1/features/namelist/services/namelist_service.dart';
 import 'package:flutter_application_1/features/auth/services/firebase/firebase_auth_service.dart';
 import 'package:flutter_application_1/features/auth/viewmodels/auth_viewmodel.dart';
 import 'package:flutter_application_1/features/exams/services/exam_service.dart';
@@ -33,6 +37,8 @@ class ExamGuardApp extends StatelessWidget {
         ),
         Provider<ExamService>(create: (_) => FirebaseExamService()),
         Provider<AttendanceService>(create: (_) => FirebaseAttendanceService()),
+        Provider<NamelistService>(create: (_) => FirebaseNamelistService()),
+        Provider<ChatService>(create: (_) => FirebaseChatService()),
 
         // ViewModels
         ChangeNotifierProvider<AuthViewModel>(
@@ -51,10 +57,15 @@ class ExamGuardApp extends StatelessWidget {
           create: (ctx) => SessionViewModel(
             ctx.read<ExamService>(),
             ctx.read<AuthService>(),
+            ctx.read<UserService>(),
+            ctx.read<NamelistService>(),
           ),
         ),
         ChangeNotifierProvider<ExamViewModel>(
-          create: (ctx) => ExamViewModel(ctx.read<AttendanceService>()),
+          create: (ctx) => ExamViewModel(
+            ctx.read<AttendanceService>(),
+            ctx.read<NamelistService>(),
+          ),
         ),
         ChangeNotifierProvider<ScannerViewModel>(
           create: (ctx) => ScannerViewModel(

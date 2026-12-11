@@ -5,7 +5,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter_application_1/features/exams/models/exam_session.dart';
 import 'package:flutter_application_1/features/exams/viewmodels/exam_viewmodel.dart';
 
-// Not implemented yet
 // QR code only contains session id
 // Session id is document in Firestore, contains exam details
 
@@ -42,6 +41,9 @@ class _ExamQRPageState extends State<ExamQRPage> {
     final count = context.select<ExamViewModel, int>(
       (vm) => vm.attendanceCount,
     );
+
+    final registered =
+        context.select<ExamViewModel, int>((vm) => vm.registeredCount);
 
     final screenWidth = MediaQuery.of(context).size.width;
     final isWideScreen = screenWidth > 800;
@@ -89,19 +91,24 @@ class _ExamQRPageState extends State<ExamQRPage> {
                 ],
                 const SizedBox(height: 30),
 
-                // Live count of students who have checked in
-                // Student QR scans AND invigilator scans records to the same collection
+                // Live counts: registered (roster) and checked in (attendance)
                 Text(
-                  'Students: $count',
+                  'Registered students: $registered',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                const SizedBox(height: 8),
+                Text(
+                  'Checked in: $count / $registered',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 18),
+                ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Attendance will appear here when students scan the QR.',
+                  'Attendance will appear here when students check in.',
                   textAlign: TextAlign.center,
                 ),
               ],

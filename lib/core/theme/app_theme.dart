@@ -69,3 +69,13 @@ const TextStyle kCardMetaStyle = TextStyle(
   fontWeight: FontWeight.w400,
   color: kSlate,
 );
+
+// Shortcut tile (icon above a label), e.g. the exam session action row.
+// Colours are NOT set here: widgets take them from Theme.of(context).colorScheme
+// so they follow the app theme (ColorScheme.fromSeed) like every Material button.
+const double kTileRadius = 14;
+
+const TextStyle kActionLabelStyle = TextStyle(
+  fontSize: 12,
+  fontWeight: FontWeight.w500,
+);

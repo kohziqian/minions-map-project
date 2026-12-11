@@ -1,18 +1,89 @@
-rules_version='2'
-
+rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
-    match /{document=**} {
-      // This rule allows anyone with your database reference to view, edit,
-      // and delete all data in your database. It is useful for getting
-      // started, but it is configured to expire after 30 days because it
-      // leaves your app open to attackers. At that time, all client
-      // requests to your database will be denied.
-      //
-      // Make sure to write security rules for your app before that time, or
-      // else all client requests to your database will be denied until you
-      // update your rules.
-      allow read, write: if request.time < timestamp.date(2026, 12, 11);
+  match /databases/{db}/documents {
+
+    // helpers 
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function isInvigilator() { return signedIn() && me().role == 'Invigilator'; }
+    function myMatric() { return me().matricNo; }   // stored UPPERCASE at registration
+
+    function examOf(id) { return get(/databases/$(db)/documents/examSessions/$(id)).data; }
+    // invigilator assigned to this exam
+    function assignedTo(id) { return signedIn() && request.auth.uid in examOf(id).invigilatorIds; }
+    
+    // student registered for this exam (namelist doc id = "{examId}_{matric}")
+    function onNamelist(id) {
+      return signedIn() &&
+        exists(/databases/$(db)/documents/examNamelist/$(id + '_' + myMatric()));
+    }
+    function isMember(id) { return assignedTo(id) || onNamelist(id); }
+
+    // users 
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isInvigilator());
+      allow create: if signedIn() && request.auth.uid == uid;
+      allow update: if signedIn() && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['role', 'matricNo', 'fullName', 'faculty', 'email']);
+    }
+
+    // exam sessions (+ chat) 
+    match /examSessions/{examId} {
+      allow read: if signedIn();
+      allow write: if false;
+
+      match /messages/{msgId} {
+        allow read: if isMember(examId);
+        allow create: if isMember(examId)
+          && request.resource.data.keys().hasOnly(
+               ['senderID', 'senderName', 'role', 'text', 'timestamp'])
+          && request.resource.data.senderID == request.auth.uid
+          && request.resource.data.role == me().role
+          && request.resource.data.senderName is string
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.timestamp == request.time;
+        allow update: if false;
+        allow delete: if isMember(examId) && resource.data.senderID == request.auth.uid;
+      }
+    }
+
+    // student exam namelist 
+    match /examNamelist/{rid} {
+      allow get: if isInvigilator() || (signedIn() && rid.matches('.*_' + myMatric()));
+      allow list: if isInvigilator() ||
+                     (signedIn() && resource.data.matricNo == myMatric());
+      allow write: if false;
+    }
+
+    // attendance 
+    match /attendance/{rid} {
+      allow get: if isInvigilator() || (signedIn() && rid.matches('.*_' + myMatric()));
+      allow list: if isInvigilator() ||
+                     (signedIn() && resource.data.studentId == myMatric());
+      allow create: if signedIn()
+        && rid == request.resource.data.sessionId + '_' + request.resource.data.studentId
+        && exists(/databases/$(db)/documents/examNamelist/$(rid))
+        && request.resource.data.checkInTime == request.time
+        && (assignedTo(request.resource.data.sessionId)
+            || (request.resource.data.studentId == myMatric()
+                && request.resource.data.recordedBy == request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    // submissions 
+    match /examSubmissions/{rid} {
+      allow get: if isInvigilator() || (signedIn() && rid.matches('.*_' + myMatric()));
+      allow list: if isInvigilator() ||
+                     (signedIn() && resource.data.studentId == myMatric());
+      allow create: if signedIn()
+        && rid == request.resource.data.sessionId + '_' + request.resource.data.studentId
+        && exists(/databases/$(db)/documents/examNamelist/$(rid))
+        && assignedTo(request.resource.data.sessionId)
+        && request.resource.data.submissionTime == request.time;
+      allow update, delete: if false;
     }
   }
 }

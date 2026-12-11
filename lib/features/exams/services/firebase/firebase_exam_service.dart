@@ -8,6 +8,13 @@ import 'package:flutter_application_1/features/exams/models/exam_session.dart';
 class FirebaseExamService implements ExamService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
+  List<String> _stringList(dynamic v) =>
+      v is List ? v.map((e) => e.toString()).toList() : const <String>[];
+
+  Map<String, List<String>> _rowsMap(dynamic v) => v is Map
+      ? {for (final e in v.entries) e.key.toString(): _stringList(e.value)}
+      : const <String, List<String>>{};
+
   ExamSession _toSession(DocumentSnapshot<Map<String, dynamic>> doc) {
     final s = doc.data() ?? {};
     final dateValue = s['date'];
@@ -21,6 +28,8 @@ class FirebaseExamService implements ExamService {
       startTime: (s['startTime'] ?? '').toString(),
       endTime: (s['endTime'] ?? '').toString(),
       registeredStudents: (s['registeredStudents'] as num?)?.toInt(),
+      invigilatorIds: _stringList(s['invigilatorIds']),
+      invigilatorRows: _rowsMap(s['invigilatorRows']),
     );
   }
 
@@ -36,12 +45,4 @@ class FirebaseExamService implements ExamService {
     final doc = await _db.collection('examSessions').doc(sessionId).get();
     return doc.exists ? _toSession(doc) : null;
   });
-
-  // Number of users registered with role Student
-  @override
-  Stream<int> watchStudentCount() => _db
-      .collection('users')
-      .where('role', isEqualTo: 'Student')
-      .snapshots()
-      .map((snap) => snap.docs.length);
 }

@@ -1,114 +1,174 @@
 import 'dart:async';
 
-import 'package:flutter_application_1/features/exams/models/exam_session.dart';
-import 'package:flutter_application_1/features/auth/services/auth_service.dart';
-import 'package:flutter_application_1/features/exams/services/exam_service.dart';
+import 'package:flutter_application_1/core/models/app_user.dart';
 import 'package:flutter_application_1/core/viewmodels/base_viewmodel.dart';
+import 'package:flutter_application_1/features/auth/services/auth_service.dart';
+import 'package:flutter_application_1/features/exams/models/exam_session.dart';
+import 'package:flutter_application_1/features/exams/services/exam_service.dart';
+import 'package:flutter_application_1/features/profile/services/user_service.dart';
+import 'package:flutter_application_1/features/namelist/models/namelist_entry.dart';
+import 'package:flutter_application_1/features/namelist/services/namelist_service.dart';
 
-// Student's "My Examinations" page
+// Sessions of one calendar day (student list).
+class DayGroup {
+  final DateTime day;
+  final List<ExamSession> sessions;
+
+  const DayGroup(this.day, this.sessions);
+}
+
+// Student "My Examinations": grouped by date.
 class StudentExamGroups {
+  final List<DayGroup> active; // today + upcoming, soonest first
+  final List<DayGroup> completed; // most recent first
+  final List<ExamSession> undated;
+
+  const StudentExamGroups(this.active, this.completed, this.undated);
+}
+
+// Invigilator "Exam Sessions": Today / Upcoming (+ Completed, Date not set).
+class InvigilatorExamGroups {
   final List<ExamSession> today;
   final List<ExamSession> upcoming;
-  final List<ExamSession> completed;
+  final List<ExamSession> past;
+  final List<ExamSession> undated;
 
-  const StudentExamGroups(this.today, this.upcoming, this.completed);
+  const InvigilatorExamGroups(this.today, this.upcoming, this.past, this.undated);
 }
 
-// Invigilator's "Exam Sessions" page
-class InvigilatorExamGroups {
-  final List<ExamSession> upcoming; // not finished
-  final List<ExamSession> past; // finished
-  final List<ExamSession> undated; // missing date
-
-  const InvigilatorExamGroups(this.upcoming, this.past, this.undated);
-}
-
-// Live list of exam sessions
-// Starts listen when someone signs in, stops when they sign out
+// Live list of the exam sessions ASSIGNED to the signed-in user:
+//   student     -> sessions where they are on the namelist (+ their seat)
+//   invigilator -> sessions listing their uid in invigilatorIds
+// Starts listening on sign-in, stops on sign-out.
 class SessionViewModel extends BaseViewModel {
   final ExamService _exams;
   final AuthService _auth;
+  final UserService _users;
+  final NamelistService _namelist;
 
   StreamSubscription<String?>? _authSub;
   StreamSubscription<List<ExamSession>>? _sessionsSub;
-  StreamSubscription<int>? _countSub;
+  StreamSubscription<AppUser?>? _profileSub;
+  StreamSubscription<List<NamelistEntry>>? _namelistSub;
 
-  List<ExamSession> _sessions = const [];
-  bool _loaded = false;
+  List<ExamSession> _all = const [];
+  bool _sessionsLoaded = false;
   String? _sessionsError;
-  int? _studentCount;
 
-  SessionViewModel(this._exams, this._auth) {
+  AppUser? _me;
+  String? _namelistMatric;
+  bool _namelistLoaded = false;
+  Map<String, NamelistEntry> _myNamelist = const {};
+
+  SessionViewModel(this._exams, this._auth, this._users, this._namelist) {
     _authSub = _auth.uidChanges.listen(_onUidChanged);
   }
 
-  List<ExamSession> get sessions => _sessions;
+  String? get uid => _auth.currentUid;
 
-  // False until the first snapshot (or error) has arrived
-  bool get loaded => _loaded;
+  // Sessions assigned to the current user.
+  List<ExamSession> get sessions {
+    final me = _me;
+    if (me == null) return const [];
+    if (me.isInvigilator) {
+      return _all.where((s) => s.invigilatorIds.contains(me.uid)).toList();
+    }
+    return _all.where((s) => _myNamelist.containsKey(s.sessionId)).toList();
+  }
+
+  // Student's namelist entry (seat, section) for a session.
+  NamelistEntry? seatFor(String sessionId) => _myNamelist[sessionId];
+
+  // False until sessions, profile (and the student's namelist) have arrived
+  bool get loaded =>
+      _sessionsLoaded &&
+      _me != null &&
+      (_me!.isInvigilator || _namelistLoaded);
 
   String? get sessionsError => _sessionsError;
 
-  // Number of registered students; null until loaded
-  int? get studentCount => _studentCount;
+  void _cancelAll() {
+    _sessionsSub?.cancel();
+    _profileSub?.cancel();
+    _namelistSub?.cancel();
+    _sessionsSub = _profileSub = _namelistSub = null;
+  }
 
   void _onUidChanged(String? uid) {
-    _sessionsSub?.cancel();
-    _sessionsSub = null;
-    _countSub?.cancel();
-    _countSub = null;
-
-    _sessions = const [];
-    _loaded = false;
+    _cancelAll();
+    _all = const [];
+    _sessionsLoaded = false;
     _sessionsError = null;
-    _studentCount = null;
+    _me = null;
+    _namelistMatric = null;
+    _namelistLoaded = false;
+    _myNamelist = const {};
 
     if (uid != null) {
       _sessionsSub = _exams.watchSessions().listen(
         (list) {
-          _sessions = list;
-          _loaded = true;
+          _all = list;
+          _sessionsLoaded = true;
           _sessionsError = null;
           notifyListeners();
         },
         onError: (Object e) {
           _sessionsError = e.toString();
-          _loaded = true;
+          _sessionsLoaded = true;
+          notifyListeners();
+        },
+      );
+      // watch (not get): right after registration the profile may not exist yet
+      _profileSub = _users.watchUser(uid).listen(
+        _onProfile,
+        onError: (Object e) {
+          _sessionsError = e.toString();
           notifyListeners();
         },
       );
     }
-
     notifyListeners();
   }
 
-  // Used by the invigilator's session list
-  // Displays "Registered students: x"
-  // Call from initState; stop from dispose
-  void startWatchingStudentCount() {
-    _countSub?.cancel();
-    _studentCount = null;
-    _countSub = _exams.watchStudentCount().listen((n) {
-      _studentCount = n;
-      notifyListeners();
-    }, onError: (_) {});
-  }
+  void _onProfile(AppUser? user) {
+    _me = user;
 
-  void stopWatchingStudentCount() {
-    _countSub?.cancel();
-    _countSub = null;
+    if (user != null && !user.isInvigilator) {
+      final matric = user.matricNo.trim().toUpperCase();
+      if (matric != _namelistMatric) {
+        _namelistMatric = matric;
+        _namelistSub?.cancel();
+        _namelistLoaded = false;
+        _namelistSub = _namelist.watchForStudent(matric).listen(
+          (list) {
+            _myNamelist = {for (final e in list) e.sessionId: e};
+            _namelistLoaded = true;
+            notifyListeners();
+          },
+          onError: (Object e) {
+            _sessionsError = e.toString();
+            _namelistLoaded = true;
+            notifyListeners();
+          },
+        );
+      }
+    } else {
+      _namelistSub?.cancel();
+      _namelistSub = null;
+      _namelistMatric = null;
+      _myNamelist = const {};
+    }
+    notifyListeners();
   }
 
   @override
   void dispose() {
     _authSub?.cancel();
-    _sessionsSub?.cancel();
-    _countSub?.cancel();
+    _cancelAll();
     super.dispose();
   }
 
-  // Sorting by date
-  // Undated sessions placed last
+  // Sorting by date, then start time. Undated sessions last.
   int compare(ExamSession a, ExamSession b) {
     final ad = a.day;
     final bd = b.day;
@@ -119,37 +179,38 @@ class SessionViewModel extends BaseViewModel {
     return c != 0 ? c : a.startMinutes.compareTo(b.startMinutes);
   }
 
-  StudentExamGroups groupForStudent() {
-    final today = <ExamSession>[];
-    final upcoming = <ExamSession>[];
-    final completed = <ExamSession>[];
-
-    for (final s in _sessions) {
-      if (s.date == null) continue; // cannot be placed in time
-      if (s.isToday) {
-        today.add(s);
-      } else if (s.isCompleted) {
-        completed.add(s);
-      } else {
-        upcoming.add(s);
+  List<DayGroup> _byDay(List<ExamSession> sorted) {
+    final out = <DayGroup>[];
+    for (final s in sorted) {
+      if (out.isEmpty || out.last.day != s.day) {
+        out.add(DayGroup(s.day!, <ExamSession>[]));
       }
+      out.last.sessions.add(s);
     }
+    return out;
+  }
 
-    today.sort(compare);
-    upcoming.sort(compare);
-    // most recently finished first
-    completed.sort((a, b) => compare(b, a));
-
-    return StudentExamGroups(today, upcoming, completed);
+  StudentExamGroups groupForStudent() {
+    final mine = sessions;
+    final dated = mine.where((s) => s.date != null);
+    final active = dated.where((s) => !s.isCompleted).toList()..sort(compare);
+    final done = dated.where((s) => s.isCompleted).toList()
+      ..sort((a, b) => compare(b, a));
+    final undated = mine.where((s) => s.date == null).toList();
+    return StudentExamGroups(_byDay(active), _byDay(done), undated);
   }
 
   InvigilatorExamGroups groupForInvigilator() {
-    final dated = _sessions.where((s) => s.date != null).toList();
-    final undated = _sessions.where((s) => s.date == null).toList();
+    final mine = sessions;
+    final dated = mine.where((s) => s.date != null).toList();
 
-    final upcoming = dated.where((s) => !s.isCompleted).toList()..sort(compare);
-    final past = dated.where((s) => s.isCompleted).toList()..sort(compare);
+    final today = dated.where((s) => s.isToday).toList()..sort(compare);
+    final upcoming = dated.where((s) => !s.isToday && !s.isCompleted).toList()
+      ..sort(compare);
+    final past = dated.where((s) => !s.isToday && s.isCompleted).toList()
+      ..sort((a, b) => compare(b, a));
+    final undated = mine.where((s) => s.date == null).toList();
 
-    return InvigilatorExamGroups(upcoming, past, undated);
+    return InvigilatorExamGroups(today, upcoming, past, undated);
   }
 }

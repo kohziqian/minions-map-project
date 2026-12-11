@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter_application_1/features/attendance/models/scan_mode.dart';
 import 'package:flutter_application_1/features/exams/views/exam_sessions_page.dart';
-import 'package:flutter_application_1/features/attendance/views/invigilator_scanner_page.dart';
+import 'package:flutter_application_1/features/attendance/views/manual_entry_page.dart';
 import 'package:flutter_application_1/features/profile/views/widgets/profile_icon_button.dart';
 
 class InvigilatorHomePage extends StatelessWidget {
@@ -14,7 +14,7 @@ class InvigilatorHomePage extends StatelessWidget {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => InvigilatorScannerPage(mode: mode),
+        builder: (context) => ManualEntryPage(mode: mode),
       ),
     );
   }
@@ -49,7 +49,7 @@ class InvigilatorHomePage extends StatelessWidget {
                   leading: const Icon(Icons.event),
                   title: const Text('Exam Sessions'),
                   subtitle: const Text(
-                    'Select a session to display its attendance QR code',
+                    'QR code, student list, live dashboard and chat per session',
                   ),
                   onTap: () {
                     Navigator.push(
@@ -66,9 +66,9 @@ class InvigilatorHomePage extends StatelessWidget {
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.how_to_reg),
-                  title: const Text('Scan Student Attendance'),
+                  title: const Text('Mark Attendance'),
                   subtitle: const Text(
-                    'Scan matriculation QR if student does not have a phone',
+                    'Enter matric number if the student cannot scan',
                   ),
                   onTap: () => _openScanner(context, ScanMode.attendance),
                 ),
@@ -78,21 +78,11 @@ class InvigilatorHomePage extends StatelessWidget {
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.assignment_turned_in),
-                  title: const Text('Scan Submission'),
+                  title: const Text('Collect Answer Script'),
                   subtitle: const Text(
-                    'Scan student matric QR when receiving the answer script',
+                    'Enter matric number when receiving the answer script',
                   ),
                   onTap: () => _openScanner(context, ScanMode.submission),
-                ),
-              ),
-
-              // ATTENDANCE LIST
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.people),
-                  title: const Text('Student Attendance'),
-                  subtitle: const Text('View student attendance'),
-                  onTap: () {},
                 ),
               ),
             ],
